@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>看四张抢庄 · 娱乐演示</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#1c2a3d;--muted:#a8b5c7;--accent:#35c98a;--gold:#f2c66d}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#14243a,#0b1220);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f5f7fb;min-height:100vh}
+main{max-width:620px;margin:auto;padding:18px 14px 34px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-size:21px;font-weight:800}.tag{font-size:11px;color:#b9f5d7;border:1px solid #277e5a;border-radius:20px;padding:5px 9px}
+.panel{background:rgba(28,42,61,.94);border:1px solid #304158;border-radius:18px;padding:15px;margin-top:14px;box-shadow:0 10px 30px #0003}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.muted{color:var(--muted);font-size:13px}.status{color:var(--gold);font-size:13px}
+button,input{font:inherit}button{border:0;border-radius:12px;padding:12px 15px;font-weight:700;background:var(--accent);color:#062316;cursor:pointer}button.secondary{background:#34465e;color:#eef4ff}button:disabled{opacity:.4}
+input{width:100%;border:1px solid #40536b;background:#101b2b;color:white;border-radius:10px;padding:12px;margin:7px 0}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.actions .wide{grid-column:1/-1}
+.seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.seat{background:#132033;border:1px solid #30445e;border-radius:12px;padding:10px;min-height:58px}.seat.me{border-color:var(--accent)}
+.seat b{display:block;font-size:13px}.seat small{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.card{background:#f7f8fb;color:#182235;border-radius:11px;min-height:94px;display:flex;flex-direction:column;justify-content:space-between;padding:9px;font-size:18px;font-weight:800;box-shadow:0 4px 12px #0004}
+.card.red{color:#d64250}.card span:last-child{text-align:right}
+.note{font-size:12px;color:var(--muted);line-height:1.55}.log{max-height:130px;overflow:auto;font-size:12px;color:#c4d0df;line-height:1.7}
+footer{text-align:center;color:#8493a8;font-size:11px;margin-top:20px}
+@media(min-width:500px){.seats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div class="brand">♠ 看四张抢庄</div><div class="tag">虚拟积分演示版</div></div>
+
+  <section class="panel">
+    <div class="row"><b>连接设置</b><span id="conn" class="status">未连接</span></div>
+    <label class="muted" for="server">WebSocket 服务地址</label>
+    <input id="server" value="ws://localhost:8080/ws" autocomplete="url">
+    <div class="row">
+      <input id="pid" value="P001" aria-label="玩家ID" style="width:38%">
+      <input id="pname" value="玩家1" aria-label="玩家昵称" style="width:62%">
+    </div>
+    <div class="actions">
+      <button class="wide" id="connect">连接 / 加入房间</button>
+      <button class="secondary" id="disconnect">断开</button>
+      <button class="secondary" id="start">开始发牌</button>
+    </div>
+    <p class="note">本地测试时，手机与服务器需在同一网络。远程部署请使用 wss:// 地址。</p>
+  </section>
+
+  <section class="panel">
+    <div class="row"><b>游戏房间</b><span id="phase" class="status">等待连接</span></div>
+    <div class="row muted" style="margin-top:8px"><span>房间：<b id="room">—</b></span><span>在线：<b id="count">0/10</b></span></div>
+    <div class="seats" id="seats">
+      <div class="seat"><b>等待玩家加入</b><small>最多 10 人</small></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="row"><b>我的四张牌</b><span class="muted">仅本人可见</span></div>
+    <div class="cards" id="cards">
+      <div class="card"><span>?</span><span>等待发牌</span></div>
+      <div class="card"><span>?</span><span></span></div>
+      <div class="card"><span>?</span><span></span></div>
+      <div class="card"><span>?</span><span></span></div>
+    </div>
+    <div class="actions">
+      <button id="yes">抢庄</button>
+      <button class="secondary" id="no">不抢</button>
+    </div>
+    <p class="note">当前原型只实现抢庄意向收集。原版牌型、比牌、倍率与积分结算规则尚未确认，因此不会模拟输赢。</p>
+  </section>
+
+  <section class="panel">
+    <b>游戏消息</b>
+    <div class="log" id="logs">项目已加载。连接服务器后显示实时消息。</div>
+  </section>
+  <footer>仅供软件开发与公平性测试 · 不含真钱下注、充值提现或抽头功能</footer>
+</main>
+<script>
+let ws=null, state=null;
+const $=id=>document.getElementById(id);
+function log(s){const box=$("logs");box.textContent=new Date().toLocaleTimeString()+"  "+s+"\n"+box.textContent}
+function send(obj){if(!ws||ws.readyState!==WebSocket.OPEN){log("尚未连接服务器");return}ws.send(JSON.stringify(obj))}
+function connect(){
+  if(ws) ws.close();
+  const base=$("server").value.trim(), id=encodeURIComponent($("pid").value.trim()), name=encodeURIComponent($("pname").value.trim());
+  if(!base||!id||!name){log("请填写服务器地址、玩家ID和昵称");return}
+  const url=base+(base.includes("?")?"&":"?")+`player_id=${id}&name=${name}`;
+  try{ws=new WebSocket(url)}catch(e){log("地址格式错误："+e.message);return}
+  $("conn").textContent="连接中";
+  ws.onopen=()=>{$("conn").textContent="已连接";log("已连接服务器");send({type:"join"})};
+  ws.onclose=()=>{$("conn").textContent="已断开";log("连接已关闭")};
+  ws.onerror=()=>{ $("conn").textContent="连接错误";log("连接失败，请检查服务器和网络") };
+  ws.onmessage=e=>{try{handle(JSON.parse(e.data))}catch(err){log("收到无法识别的数据")}};
+}
+function handle(m){
+  if(m.type==="room_state"){state=m.data;renderRoom();return}
+  if(m.type==="private_hand"){renderCards(m.data?.cards||[]);log("服务器已发送你的手牌");return}
+  if(m.type==="event"||m.type==="error"){log(m.message||m.type);return}
+}
+function renderRoom(){
+  if(!state)return;
+  $("room").textContent=state.room_id||"—";$("phase").textContent=state.phase||"—";
+  $("count").textContent=(state.players?.length||0)+"/10";
+  const root=$("seats");root.innerHTML="";
+  (state.players||[]).forEach(p=>{
+    const d=document.createElement("div");d.className="seat"+(p.id===$("pid").value?" me":"");
+    const b=document.createElement("b");b.textContent=p.name+(p.id===$("pid").value?"（我）":"");
+    const small=document.createElement("small");small.textContent=p.has_voted?"已提交抢庄意向":"等待操作";
+    d.append(b,small);root.append(d);
+  });
+}
+function renderCards(cards){
+  const root=$("cards");root.innerHTML="";
+  const suits={S:"♠",H:"♥",D:"♦",C:"♣"}, names={1:"A",11:"J",12:"Q",13:"K"};
+  cards.forEach(c=>{
+    const suit=suits[c.suit]||c.suit, rank=names[c.rank]||c.rank;
+    const d=document.createElement("div");d.className="card"+(["H","D"].includes(c.suit)?" red":"");
+    const a=document.createElement("span"),b=document.createElement("span");a.textContent=suit;b.textContent=rank;d.append(a,b);root.append(d);
+  });
+}
+$("connect").onclick=connect;
+$("disconnect").onclick=()=>{if(ws)ws.close()};
+$("start").onclick=()=>send({type:"start"});
+$("yes").onclick=()=>send({type:"banker_vote",want:true});
+$("no").onclick=()=>send({type:"banker_vote",want:false});
+</script>
+</body>
+</html>
