@@ -241,7 +241,13 @@ export class GameRoom {
       }
 
       player.has_voted = true;
-      this.votes.set(id, message.want === true);
+      const wantBanker = message.want === true;
+const multiplier = Math.max(1, Math.min(4, Number(message.multiplier) || 1));
+
+this.votes.set(id, {
+  want: wantBanker,
+  multiplier: multiplier,
+});
 
       await this.persistState();
       this.broadcastRoomState();
@@ -273,8 +279,8 @@ export class GameRoom {
       .filter((player) => player.ws);
 
     const candidates = onlinePlayers.filter(
-      (player) => this.votes.get(player.id) === true
-    );
+  (player) => this.votes.get(player.id)?.want === true
+);
 
     if (candidates.length === 0) {
       this.phase = "无人抢庄，重新发牌中";
@@ -297,12 +303,19 @@ export class GameRoom {
     if (candidates.length === 1) {
       banker = candidates[0];
     } else {
-      const randomIndex = Math.floor(
-        Math.random() * candidates.length
-      );
+  const totalWeight = candidates.reduce((total, player) => {
+    const vote = this.votes.get(player.id);
+    return total + (vote?.multiplier || 1);
+  }, 0);
 
-      banker = candidates[randomIndex];
-    }
+  let randomValue = Math.random() * totalWeight;
+
+  banker = candidates.find((player) => {
+    const weight = this.votes.get(player.id)?.multiplier || 1;
+    randomValue -= weight;
+    return randomValue < 0;
+  }) || candidates[candidates.length - 1];
+}
 
     this.bankerId = banker.id;
     this.phase = "庄家已确定";
