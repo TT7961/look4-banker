@@ -129,6 +129,12 @@ function selectMultiplier(value){
   selectedMultiplier = value;
   $("multiplier").textContent = value + "倍";
 }
+  let selectedBankerMultiplier = 1;
+
+function selectBankerMultiplier(value){
+  selectedBankerMultiplier = value;
+  $("bankerMultiplier").textContent = value + "倍";
+}
 function renderRoom(){
   if(!state)return;
   $("banker").textContent=state.banker_name||"尚未确定";
@@ -154,7 +160,7 @@ function renderCards(cards){
 $("connect").onclick=connect;
 $("disconnect").onclick=()=>{if(ws)ws.close()};
 $("start").onclick=()=>send({type:"start"});
-$("yes").onclick=()=>send({type:"banker_vote",want:true});
+$("yes").onclick=()=>send({type:"banker_vote",want:true,multiplier:selectedBankerMultiplier});
 $("no").onclick=()=>send({type:"banker_vote",want:false});
 </script>
 </body>
