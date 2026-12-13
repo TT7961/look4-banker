@@ -48,6 +48,10 @@ footer{text-align:center;color:#8493a8;font-size:11px;margin-top:20px}
   <section class="panel">
     <div class="row"><b>游戏房间</b><span id="phase" class="status">等待连接</span></div>
     <div class="row muted" style="margin-top:8px"><span>房间：<b id="room">—</b></span><span>在线：<b id="count">0/10</b></span></div>
+    <div class="row" style="margin-top:12px">
+  <span class="muted">本局庄家</span>
+  <b id="banker" style="color:#35c98a">尚未确定</b>
+</div>
     <div class="seats" id="seats">
       <div class="seat"><b>等待玩家加入</b><small>最多 10 人</small></div>
     </div>
@@ -98,6 +102,7 @@ function handle(m){
 }
 function renderRoom(){
   if(!state)return;
+  $("banker").textContent=state.banker_name||"尚未确定";
   $("room").textContent=state.room_id||"—";$("phase").textContent=state.phase||"—";
   $("count").textContent=(state.players?.length||0)+"/10";
   const root=$("seats");root.innerHTML="";
