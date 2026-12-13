@@ -39,6 +39,7 @@ export class GameRoom {
     this.hands = new Map();
     this.votes = new Map();
     this.bankerId = null;
+    this.bankerMultiplier = 1;
     this.queue = Promise.resolve();
 
     this.ready = this.loadState();
@@ -64,6 +65,7 @@ export class GameRoom {
 
     this.phase = saved.phase || "等待玩家";
     this.bankerId = saved.bankerId || null;
+    this.bankerMultiplier = saved.bankerMultiplier || 1;
 
     this.players = new Map(
       (saved.players || []).map((player) => [
@@ -80,6 +82,7 @@ export class GameRoom {
     await this.ctx.storage.put(STORAGE_KEY, {
       phase: this.phase,
       bankerId: this.bankerId,
+      bankerMultiplier: this.bankerMultiplier,
       players: Array.from(this.players.values()).map((player) => ({
         id: player.id,
         name: player.name,
@@ -318,6 +321,8 @@ this.votes.set(id, {
 }
 
     this.bankerId = banker.id;
+    this.bankerMultiplier =
+  this.votes.get(banker.id)?.multiplier || 1;
     this.phase = "庄家已确定";
 
     await this.persistState();
@@ -354,6 +359,7 @@ this.votes.set(id, {
 
     this.phase = "发牌中";
     this.bankerId = null;
+    this.bankerMultiplier = 1;
 
     const deck = [];
 
@@ -405,6 +411,7 @@ this.votes.set(id, {
       banker_name: this.bankerId
         ? this.players.get(this.bankerId)?.name || null
         : null,
+      banker_multiplier: this.bankerMultiplier,
       players: Array.from(this.players.values()).map((player) => ({
         id: player.id,
         name: player.name,
