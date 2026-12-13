@@ -40,6 +40,7 @@ export class GameRoom {
     this.votes = new Map();
     this.bankerId = null;
     this.bankerMultiplier = 1;
+    this.playerMultipliers = new Map();
     this.queue = Promise.resolve();
 
     this.ready = this.loadState();
@@ -76,6 +77,7 @@ export class GameRoom {
 
     this.hands = new Map(saved.hands || []);
     this.votes = new Map(saved.votes || []);
+    this.playerMultipliers = new Map(saved.playerMultipliers || []);
   }
 
   async persistState() {
@@ -90,6 +92,7 @@ export class GameRoom {
       })),
       hands: Array.from(this.hands.entries()),
       votes: Array.from(this.votes.entries()),
+      playerMultipliers: Array.from(this.playerMultipliers.entries()),
     });
   }
 
@@ -268,7 +271,40 @@ this.votes.set(id, {
 
       return;
     }
+if (message.type === "player_multiplier") {
+  if (this.phase !== "庄家已确定") {
+    this.sendTo(id, {
+      type: "error",
+      message: "当前还不能选择闲家倍率",
+    });
+    return;
+  }
 
+  if (id === this.bankerId) {
+    this.sendTo(id, {
+      type: "error",
+      message: "庄家不能选择闲家倍率",
+    });
+    return;
+  }
+
+  const multiplier = Math.max(
+    1,
+    Math.min(10, Number(message.multiplier) || 1)
+  );
+
+  this.playerMultipliers.set(id, multiplier);
+
+  await this.persistState();
+  this.broadcastRoomState();
+
+  this.sendTo(id, {
+    type: "event",
+    message: `闲家倍率已设置为${multiplier}倍`,
+  });
+
+  return;
+}
     this.sendTo(id, {
       type: "error",
       message: "不支持的操作",
@@ -360,6 +396,7 @@ this.votes.set(id, {
     this.phase = "发牌中";
     this.bankerId = null;
     this.bankerMultiplier = 1;
+    this.playerMultipliers.clear();
 
     const deck = [];
 
@@ -416,6 +453,7 @@ this.votes.set(id, {
         id: player.id,
         name: player.name,
         has_voted: player.has_voted,
+        multiplier: this.playerMultipliers.get(player.id) || null,
         online: Boolean(player.ws),
       })),
     };
