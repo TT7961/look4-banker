@@ -52,6 +52,23 @@ footer{text-align:center;color:#8493a8;font-size:11px;margin-top:20px}
   <span class="muted">本局庄家</span>
   <b id="banker" style="color:#35c98a">尚未确定</b>
 </div>
+    <div class="row" style="margin-top:16px">
+  <span class="muted">选择倍率</span>
+  <b id="multiplier" style="color:#35c98a">1倍</b>
+</div>
+
+<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
+  <button onclick="selectMultiplier(1)">1倍</button>
+  <button onclick="selectMultiplier(2)">2倍</button>
+  <button onclick="selectMultiplier(3)">3倍</button>
+  <button onclick="selectMultiplier(4)">4倍</button>
+  <button onclick="selectMultiplier(5)">5倍</button>
+  <button onclick="selectMultiplier(6)">6倍</button>
+  <button onclick="selectMultiplier(7)">7倍</button>
+  <button onclick="selectMultiplier(8)">8倍</button>
+  <button onclick="selectMultiplier(9)">9倍</button>
+  <button onclick="selectMultiplier(10)">10倍</button>
+</div>
     <div class="seats" id="seats">
       <div class="seat"><b>等待玩家加入</b><small>最多 10 人</small></div>
     </div>
@@ -99,6 +116,12 @@ function handle(m){
   if(m.type==="room_state"){state=m.data;renderRoom();return}
   if(m.type==="private_hand"){renderCards(m.data?.cards||[]);log("服务器已发送你的手牌");return}
   if(m.type==="event"||m.type==="error"){log(m.message||m.type);return}
+}
+  let selectedMultiplier = 1;
+
+function selectMultiplier(value){
+  selectedMultiplier = value;
+  $("multiplier").textContent = value + "倍";
 }
 function renderRoom(){
   if(!state)return;
