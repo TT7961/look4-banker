@@ -53,8 +53,14 @@ footer{text-align:center;color:#8493a8;font-size:11px;margin-top:20px}
   <b id="banker" style="color:#35c98a">尚未确定</b>
 </div>
     <div class="row" style="margin-top:16px">
-  <span class="muted">选择倍率</span>
-  <b id="multiplier" style="color:#35c98a">1倍</b>
+  <span class="muted">抢庄倍率（1～4倍）</span>
+  <b id="bankerMultiplier" style="color:#35c98a">1倍</b>
+</div>
+    <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
+  <button onclick="selectBankerMultiplier(1)">1倍</button>
+  <button onclick="selectBankerMultiplier(2)">2倍</button>
+  <button onclick="selectBankerMultiplier(3)">3倍</button>
+  <button onclick="selectBankerMultiplier(4)">4倍</button>
 </div>
 
 <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
