@@ -38,8 +38,23 @@ export class GameRoom {
     this.phase = "等待玩家";
     this.hands = new Map();
     this.votes = new Map();
+    this.bankerId = null;
+    this.queue = Promise.resolve();
 
     this.ready = this.loadState();
+  }
+
+  enqueue(task) {
+    this.queue = this.queue
+      .then(task)
+      .catch((error) => {
+        this.broadcast({
+          type: "error",
+          message: "服务器处理操作时发生错误，请稍后重试。",
+        });
+      });
+
+    return this.queue;
   }
 
   async loadState() {
@@ -48,6 +63,7 @@ export class GameRoom {
     if (!saved) return;
 
     this.phase = saved.phase || "等待玩家";
+    this.bankerId = saved.bankerId || null;
 
     this.players = new Map(
       (saved.players || []).map((player) => [
@@ -63,6 +79,7 @@ export class GameRoom {
   async persistState() {
     await this.ctx.storage.put(STORAGE_KEY, {
       phase: this.phase,
+      bankerId: this.bankerId,
       players: Array.from(this.players.values()).map((player) => ({
         id: player.id,
         name: player.name,
@@ -114,15 +131,15 @@ export class GameRoom {
     await this.persistState();
 
     server.addEventListener("message", (event) => {
-      void this.onMessage(id, event.data);
+      void this.enqueue(() => this.onMessage(id, event.data));
     });
 
     server.addEventListener("close", () => {
-      void this.onDisconnect(id, server);
+      void this.enqueue(() => this.onDisconnect(id, server));
     });
 
     server.addEventListener("error", () => {
-      void this.onDisconnect(id, server);
+      void this.enqueue(() => this.onDisconnect(id, server));
     });
 
     this.send(server, {
@@ -140,6 +157,17 @@ export class GameRoom {
     }
 
     this.broadcastRoomState();
+
+    if (this.bankerId) {
+      const banker = this.players.get(this.bankerId);
+
+      if (banker) {
+        this.send(server, {
+          type: "event",
+          message: `本局庄家：${banker.name}`,
+        });
+      }
+    }
 
     return new Response(null, {
       status: 101,
@@ -204,6 +232,14 @@ export class GameRoom {
 
       if (!player || !player.ws) return;
 
+      if (this.votes.has(id)) {
+        this.sendTo(id, {
+          type: "error",
+          message: "你已经提交过抢庄意向，不能重复操作。",
+        });
+        return;
+      }
+
       player.has_voted = true;
       this.votes.set(id, message.want === true);
 
@@ -213,23 +249,12 @@ export class GameRoom {
       const onlinePlayers = Array.from(this.players.values())
         .filter((item) => item.ws);
 
-      const onlineVotes = onlinePlayers.filter(
-        (item) => this.votes.has(item.id)
-      );
-
-      if (
+      const allVoted =
         onlinePlayers.length > 0 &&
-        onlineVotes.length === onlinePlayers.length
-      ) {
-        this.phase = "意向已收齐";
+        onlinePlayers.every((item) => this.votes.has(item.id));
 
-        await this.persistState();
-        this.broadcastRoomState();
-
-        this.broadcast({
-          type: "event",
-          message: "所有在线玩家已提交抢庄意向。本原型暂不判定庄家或结算积分。",
-        });
+      if (allVoted) {
+        await this.resolveBanker();
       }
 
       return;
@@ -238,6 +263,56 @@ export class GameRoom {
     this.sendTo(id, {
       type: "error",
       message: "不支持的操作",
+    });
+  }
+
+  async resolveBanker() {
+    if (this.phase !== "抢庄中") return;
+
+    const onlinePlayers = Array.from(this.players.values())
+      .filter((player) => player.ws);
+
+    const candidates = onlinePlayers.filter(
+      (player) => this.votes.get(player.id) === true
+    );
+
+    if (candidates.length === 0) {
+      this.phase = "无人抢庄，重新发牌中";
+      this.bankerId = null;
+
+      await this.persistState();
+      this.broadcastRoomState();
+
+      this.broadcast({
+        type: "event",
+        message: "所有玩家都选择不抢庄，服务器正在自动重新发牌。",
+      });
+
+      await this.startGame();
+      return;
+    }
+
+    let banker;
+
+    if (candidates.length === 1) {
+      banker = candidates[0];
+    } else {
+      const randomIndex = Math.floor(
+        Math.random() * candidates.length
+      );
+
+      banker = candidates[randomIndex];
+    }
+
+    this.bankerId = banker.id;
+    this.phase = "庄家已确定";
+
+    await this.persistState();
+    this.broadcastRoomState();
+
+    this.broadcast({
+      type: "event",
+      message: `庄家已确定：${banker.name}`,
     });
   }
 
@@ -264,6 +339,9 @@ export class GameRoom {
       return;
     }
 
+    this.phase = "发牌中";
+    this.bankerId = null;
+
     const deck = [];
 
     for (const suit of ["S", "H", "D", "C"]) {
@@ -280,9 +358,11 @@ export class GameRoom {
     this.hands.clear();
     this.votes.clear();
 
-    for (const player of onlinePlayers) {
+    for (const player of this.players.values()) {
       player.has_voted = false;
+    }
 
+    for (const player of onlinePlayers) {
       const cards = deck.splice(0, 4);
 
       this.hands.set(player.id, cards);
@@ -300,7 +380,7 @@ export class GameRoom {
 
     this.broadcast({
       type: "event",
-      message: "已为在线玩家发放 4 张牌，可以提交抢庄意向。",
+      message: "新一局已发牌，请所有在线玩家提交抢庄意向。",
     });
   }
 
@@ -308,6 +388,10 @@ export class GameRoom {
     return {
       room_id: ROOM_ID,
       phase: this.phase,
+      banker_id: this.bankerId,
+      banker_name: this.bankerId
+        ? this.players.get(this.bankerId)?.name || null
+        : null,
       players: Array.from(this.players.values()).map((player) => ({
         id: player.id,
         name: player.name,
