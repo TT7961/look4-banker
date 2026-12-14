@@ -66,7 +66,10 @@ footer{text-align:center;color:#8493a8;font-size:11px;margin-top:20px}
   <button onclick="selectBankerMultiplier(3)">3倍</button>
   <button onclick="selectBankerMultiplier(4)">4倍</button>
 </div>
-
+<div class="row" style="margin-top:12px">
+  <span class="muted">当前闲家倍率</span>
+  <b id="multiplier" style="color:#35c98a">1倍</b>
+</div>
 <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">
   <button onclick="selectMultiplier(1)">1倍</button>
   <button onclick="selectMultiplier(2)">2倍</button>
@@ -132,6 +135,13 @@ function handle(m){
 function selectMultiplier(value){
   selectedMultiplier = value;
   $("multiplier").textContent = value + "倍";
+
+  if(ws && ws.readyState === WebSocket.OPEN){
+    send({
+      type: "player_multiplier",
+      multiplier: value
+    });
+  }
 }
   let selectedBankerMultiplier = 1;
 
@@ -141,6 +151,14 @@ function selectBankerMultiplier(value){
 }
 function renderRoom(){
   if(!state)return;
+    const me = (state.players || []).find(p => p.id === $("pid").value);
+  if(me && me.multiplier){
+  selectedMultiplier = me.multiplier;
+  $("multiplier").textContent = me.multiplier + "倍";
+}else{
+  selectedMultiplier = 1;
+  $("multiplier").textContent = "1倍";
+}
   $("banker").textContent=state.banker_name||"尚未确定";
   $("bankerMultiplierDisplay").textContent=(state.banker_multiplier||1)+"倍";
   $("room").textContent=state.room_id||"—";$("phase").textContent=state.phase||"—";
@@ -149,7 +167,10 @@ function renderRoom(){
   (state.players||[]).forEach(p=>{
     const d=document.createElement("div");d.className="seat"+(p.id===$("pid").value?" me":"");
     const b=document.createElement("b");b.textContent=p.name+(p.id===$("pid").value?"（我）":"");
-    const small=document.createElement("small");small.textContent=p.has_voted?"已提交抢庄意向":"等待操作";
+    const small=document.createElement("small");
+small.textContent = p.id === state.banker_id
+  ? "庄家 · " + (state.banker_multiplier || 1) + "倍"
+  : (p.multiplier ? "闲家 · " + p.multiplier + "倍" : "等待选择倍率");
     d.append(b,small);root.append(d);
   });
 }
